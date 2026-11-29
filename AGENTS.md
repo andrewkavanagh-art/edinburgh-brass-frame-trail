@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+- Trail data lives in src/data/*.ts as typed arrays; add Blue/Green trails as sibling files.
+- Plaque progress is kept in browser localStorage per trail (prototype, no accounts).

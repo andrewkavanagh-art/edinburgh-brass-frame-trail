@@ -1,23 +1,125 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { redTrail, type Stop } from "@/data/red-trail";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Plaque Hunt — Edinburgh Red Trail" },
+      { name: "description", content: "Ten brass plaques, ten classic views of Edinburgh's New Town. Revive the 1993 Fuji Phototrail with your film camera." },
+      { property: "og:title", content: "Plaque Hunt — Edinburgh Red Trail" },
+      { property: "og:description", content: "Revive the 1993 Fuji Phototrail with your film camera." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+const KEY = "plaque-hunt:red";
+
 function Index() {
+  const [found, setFound] = useState<number[]>([]);
+  const [open, setOpen] = useState<number | null>(1);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) setFound(JSON.parse(raw) as number[]);
+    } catch { /* ignore */ }
+  }, []);
+
+  const toggle = (n: number) => {
+    setFound((prev) => {
+      const next = prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n];
+      localStorage.setItem(KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const total = redTrail.length;
+  const pct = (found.length / total) * 100;
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <main className="mx-auto max-w-xl px-4 pb-24">
+      <header className="pt-10 pb-6">
+        <p className="text-xs uppercase tracking-[0.3em] text-primary">Plaque Hunt · Edinburgh</p>
+        <h1 className="font-display mt-2 text-5xl font-extrabold leading-none">The Red Trail</h1>
+        <p className="mt-1 text-sm text-muted-foreground">New Town · 10 stops</p>
+        <div className="mt-6 space-y-3 border-l-4 border-brass pl-4 text-sm leading-relaxed">
+          <p>
+            In 1993 Fuji laid a <strong>Phototrail</strong> across Edinburgh: brass plaques set into the
+            pavement, each marking a spot where the city lines up into a perfect picture.
+          </p>
+          <p>
+            Most people walk straight over them. Find each plaque, stand on it, and face the direction
+            the lettering reads — that's your frame. Load a roll and go.
+          </p>
+        </div>
+      </header>
+
+      <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-background/95 px-4 py-3 backdrop-blur-sm">
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs uppercase tracking-widest text-muted-foreground">Plaques found</span>
+          <span className="font-display text-2xl font-extrabold" data-testid="progress">{found.length}/{total}</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+          <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+        </div>
+        {found.length === total && <p className="mt-2 text-sm text-secondary font-semibold">Red Trail complete. Get that roll developed!</p>}
+      </div>
+
+      <ol className="mt-6 space-y-3">
+        {redTrail.map((s) => (
+          <StopCard key={s.n} stop={s} isFound={found.includes(s.n)} isOpen={open === s.n}
+            onOpen={() => setOpen(open === s.n ? null : s.n)} onToggle={() => toggle(s.n)} />
+        ))}
+      </ol>
+
+      <section className="mt-10 rounded border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <p><span className="font-semibold text-foreground">Coming later:</span> Blue Trail (Old Town, 11 stops) and Green Trail (out of town, 4 stops).</p>
+      </section>
+    </main>
+  );
+}
+
+function StopCard({ stop, isFound, isOpen, onOpen, onToggle }: { stop: Stop; isFound: boolean; isOpen: boolean; onOpen: () => void; onToggle: () => void }) {
+  return (
+    <li className={`rounded border bg-card ${isFound ? "border-secondary" : "border-border"}`}>
+      <button onClick={onOpen} aria-expanded={isOpen} className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 text-left">
+        <span className={`font-display grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg font-extrabold ${isFound ? "bg-secondary text-secondary-foreground" : "bg-primary text-primary-foreground"}`}>
+          {isFound ? "✓" : stop.n}
+        </span>
+        <span className="min-w-0">
+          <span className="font-display block text-lg font-semibold leading-tight">{stop.title}</span>
+          <span className="block truncate text-xs text-muted-foreground">{stop.area}</span>
+        </span>
+        <span className="text-muted-foreground">{isOpen ? "−" : "+"}</span>
+      </button>
+      {isOpen && (
+        <div className="space-y-3 border-t border-border px-4 py-4 text-sm leading-relaxed">
+          <Field label="Look for">{stop.lookFor}</Field>
+          <Field label="Where to stand">{stop.stand}</Field>
+          <Field label="Best light">{stop.light}</Field>
+          <div className="rounded bg-muted p-3">
+            <Field label="Film">{stop.film}</Field>
+            <p className="mt-1 text-xs">{stop.settings}</p>
+          </div>
+          <button onClick={onToggle}
+            className={`w-full rounded py-3 font-semibold uppercase tracking-widest ${isFound ? "border border-secondary text-secondary" : "bg-primary text-primary-foreground"}`}>
+            {isFound ? "Stamped ✓ — undo" : "Stamp: plaque found"}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-[0.25em] text-primary">{label}</p>
+      <p>{children}</p>
     </div>
   );
 }
