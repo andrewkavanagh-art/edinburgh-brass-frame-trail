@@ -30,3 +30,5 @@ use the editor.
 <!-- LOVABLE:END -->
 - Trail data lives in src/data/*.ts as typed arrays; add Blue/Green trails as sibling files.
 - Plaque progress is kept in browser localStorage per trail (prototype, no accounts).
+- Keep photographic assets and licence credits separate from trail descriptions so exact-view photos can replace studies without modifying trail content.
+- Dynamically import the Leaflet map behind ClientOnly because its module requires browser globals during evaluation.
