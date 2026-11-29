@@ -18,9 +18,33 @@ export const Route = createFileRoute("/")({
 
 const KEY = "plaque-hunt:red";
 
+type Pos = { lat: number; lng: number };
+function metres(a: Pos, b: Pos) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmt = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+
 function Index() {
   const [found, setFound] = useState<number[]>([]);
   const [open, setOpen] = useState<number | null>(1);
+  const [pos, setPos] = useState<Pos | null>(null);
+  const [gps, setGps] = useState<"off" | "seeking" | "on" | "denied">("off");
+
+  const startGps = () => {
+    if (!("geolocation" in navigator)) { setGps("denied"); return; }
+    setGps("seeking");
+    navigator.geolocation.watchPosition(
+      (p) => { setPos({ lat: p.coords.latitude, lng: p.coords.longitude }); setGps("on"); },
+      () => setGps("denied"),
+      { enableHighAccuracy: true, maximumAge: 10000 },
+    );
+  };
+  const nearest = pos
+    ? redTrail.filter((s) => !found.includes(s.n)).map((s) => ({ s, d: metres(pos, s) })).sort((a, b) => a.d - b.d)[0]
+    : undefined;
 
   useEffect(() => {
     try {
@@ -66,12 +90,18 @@ function Index() {
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
           <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
         </div>
+        <div className="mt-2 text-xs">
+          {gps === "off" && <button onClick={startGps} className="rounded border border-primary px-3 py-1 font-semibold text-primary">📍 Use my location</button>}
+          {gps === "seeking" && <span className="text-muted-foreground">Finding you…</span>}
+          {gps === "denied" && <span className="text-muted-foreground">Location unavailable — allow location access in your browser settings.</span>}
+          {gps === "on" && nearest && <span data-testid="nearest">Nearest unfound: <strong>{nearest.s.n}. {nearest.s.title}</strong> · {fmt(nearest.d)}</span>}
+        </div>
         {found.length === total && <p className="mt-2 text-sm text-secondary font-semibold">Red Trail complete. Get that roll developed!</p>}
       </div>
 
       <ol className="mt-6 space-y-3">
         {redTrail.map((s) => (
-          <StopCard key={s.n} stop={s} isFound={found.includes(s.n)} isOpen={open === s.n}
+          <StopCard key={s.n} stop={s} isFound={found.includes(s.n)} isOpen={open === s.n} distance={pos ? metres(pos, s) : null}
             onOpen={() => setOpen(open === s.n ? null : s.n)} onToggle={() => toggle(s.n)} />
         ))}
       </ol>
@@ -83,7 +113,7 @@ function Index() {
   );
 }
 
-function StopCard({ stop, isFound, isOpen, onOpen, onToggle }: { stop: Stop; isFound: boolean; isOpen: boolean; onOpen: () => void; onToggle: () => void }) {
+function StopCard({ stop, isFound, isOpen, onOpen, onToggle, distance }: { stop: Stop; distance: number | null; isFound: boolean; isOpen: boolean; onOpen: () => void; onToggle: () => void }) {
   return (
     <li className={`rounded border bg-card ${isFound ? "border-secondary" : "border-border"}`}>
       <button onClick={onOpen} aria-expanded={isOpen} className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 text-left">
@@ -92,7 +122,7 @@ function StopCard({ stop, isFound, isOpen, onOpen, onToggle }: { stop: Stop; isF
         </span>
         <span className="min-w-0">
           <span className="font-display block text-lg font-semibold leading-tight">{stop.title}</span>
-          <span className="block truncate text-xs text-muted-foreground">{stop.area}</span>
+          <span className="block truncate text-xs text-muted-foreground">{stop.area}{distance !== null && ` · ${fmt(distance)} away`}</span>
         </span>
         <span className="text-muted-foreground">{isOpen ? "−" : "+"}</span>
       </button>
@@ -105,6 +135,10 @@ function StopCard({ stop, isFound, isOpen, onOpen, onToggle }: { stop: Stop; isF
             <Field label="Film">{stop.film}</Field>
             <p className="mt-1 text-xs">{stop.settings}</p>
           </div>
+          <a href={`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${stop.lat},${stop.lng}`} target="_blank" rel="noreferrer"
+            className="block w-full rounded border border-border py-2 text-center text-xs font-semibold uppercase tracking-widest">
+            Walking directions ↗
+          </a>
           <button onClick={onToggle}
             className={`w-full rounded py-3 font-semibold uppercase tracking-widest ${isFound ? "border border-secondary text-secondary" : "bg-primary text-primary-foreground"}`}>
             {isFound ? "Stamped ✓ — undo" : "Stamp: plaque found"}
